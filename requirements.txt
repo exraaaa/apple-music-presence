@@ -1,0 +1,13 @@
+pypresence==4.6.2
+winrt-runtime==3.2.1
+winrt-Windows.Foundation==3.2.1
+winrt-Windows.Foundation.Collections==3.2.1
+winrt-Windows.Media==3.2.1
+winrt-Windows.Media.Control==3.2.1
+winrt-Windows.Storage==3.2.1
+winrt-Windows.Storage.Streams==3.2.1
+winrt-Windows.System==3.2.1
+Pillow==11.3.0
+pystray==0.19.5
+requests==2.32.5
+customtkinter==5.2.2

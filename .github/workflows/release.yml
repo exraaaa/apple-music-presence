@@ -1,0 +1,98 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            python_arch: x64
+            runner: windows-latest
+          - arch: ARM64
+            python_arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: ${{ matrix.python_arch }}
+          cache: pip
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller==6.15.0
+
+      - name: Validate source
+        shell: pwsh
+        run: |
+          python -m py_compile apple_music_presence.py
+          python -c "import apple_music_presence as app; assert app.APP_VERSION == '1.2.0'; assert app.make_tray_icon().size == (256, 256)"
+
+      - name: Build executable
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name AppleMusicPresence --icon AppleMusicPresence.ico apple_music_presence.py
+
+      - name: Package archive
+        shell: pwsh
+        run: |
+          $packageName = "AppleMusicPresence-Windows-${{ matrix.arch }}"
+          $packageDirectory = Join-Path "release" $packageName
+          New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
+          Copy-Item "dist\AppleMusicPresence.exe" $packageDirectory
+          Copy-Item "README.md" $packageDirectory
+          Copy-Item "LICENSE" $packageDirectory
+          Copy-Item "THIRD_PARTY_NOTICES.md" $packageDirectory
+          Compress-Archive -Path "$packageDirectory\*" -DestinationPath "release\$packageName.zip"
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppleMusicPresence-Windows-${{ matrix.arch }}
+          path: release/AppleMusicPresence-Windows-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: AppleMusicPresence-Windows-*
+          path: release
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "${{ github.ref_name }}"
+          release/*.zip
+          --title "Apple Music Presence ${{ github.ref_name }}"
+          --notes-file RELEASE_NOTES.md
